@@ -87,6 +87,7 @@ fun StealthHomeScreen(
     onOpenAppInfo: (String) -> Unit,
     onOpenVault: () -> Unit,
     onOpenModeSwitch: () -> Unit,
+    onPanicSwitch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var currentTimeMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -163,6 +164,11 @@ fun StealthHomeScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(
                             onClick = {},
+                            onDoubleClick = {
+                                if (isFullOwnerMode) {
+                                    onPanicSwitch()
+                                }
+                            },
                             onLongClick = onOpenModeSwitch
                         )
                         .padding(vertical = 2.dp, horizontal = 4.dp)

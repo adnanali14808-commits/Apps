@@ -6,11 +6,13 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.auth.SilentGatewayScreen
@@ -36,6 +38,17 @@ class LauncherActivity : ComponentActivity() {
             AegisVaultTheme {
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+                LaunchedEffect(state.shouldShowInlineGateway) {
+                    if (state.shouldShowInlineGateway) {
+                        window.setFlags(
+                            WindowManager.LayoutParams.FLAG_SECURE,
+                            WindowManager.LayoutParams.FLAG_SECURE
+                        )
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+
                 BackHandler {
                     if (!state.shouldShowInlineGateway && state.searchQuery.isNotEmpty()) {
                         viewModel.clearSearch()
@@ -57,7 +70,8 @@ class LauncherActivity : ComponentActivity() {
                         onLaunchApp = viewModel::launchApp,
                         onOpenAppInfo = viewModel::openAppInfo,
                         onOpenVault = viewModel::openVault,
-                        onOpenModeSwitch = viewModel::openModeSwitchGateway
+                        onOpenModeSwitch = viewModel::openModeSwitchGateway,
+                        onPanicSwitch = viewModel::onPanicSwitch
                     )
                 }
             }
@@ -66,7 +80,7 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshInstalledApps()
+        viewModel.onLauncherResumed()
     }
 
     override fun onDestroy() {

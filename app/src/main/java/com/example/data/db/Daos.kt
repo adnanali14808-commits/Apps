@@ -73,3 +73,18 @@ interface VaultMediaDao {
     @Query("DELETE FROM vault_media WHERE id = :id")
     suspend fun deleteById(id: String)
 }
+
+@Dao
+interface MissedNotificationDao {
+    @Query("SELECT * FROM missed_notifications ORDER BY receivedAtMs DESC")
+    fun getAllMissedNotifications(): Flow<List<MissedNotificationEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotification(notification: MissedNotificationEntity)
+
+    @Query("DELETE FROM missed_notifications WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM missed_notifications")
+    suspend fun clearAll()
+}

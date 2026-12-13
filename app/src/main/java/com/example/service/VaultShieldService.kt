@@ -22,6 +22,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.db.AegisDatabase
 import com.example.data.model.VaultMode
+import com.example.data.security.PermissionManager
 import com.example.data.security.SecurityRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,20 +38,16 @@ class VaultShieldService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.Default + Job())
     private var monitorJob: Job? = null
 
-    private var temporarilyAllowedPackage: String? = null
-    private var allowTimestampMs: Long = 0L
-    private var lastInterceptedPackage: String? = null
-
     private val isScreenOnFlow = MutableStateFlow(true)
     private lateinit var securityRepository: SecurityRepository
+    private lateinit var permissionManager: PermissionManager
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenOnFlow.value = false
-                    temporarilyAllowedPackage = null
-                    lastInterceptedPackage = null
+                    ShieldSessionManager.clearSessions()
                     val cfg = securityRepository.securityConfig.value
                     if (cfg.isSetupComplete && cfg.isGatewayEnabled) {
                         securityRepository.setGatewayLocked(true)
@@ -76,6 +73,9 @@ class VaultShieldService : Service() {
     override fun onCreate() {
         super.onCreate()
         securityRepository = SecurityRepository.getInstance(applicationContext)
+        permissionManager = PermissionManager(applicationContext)
+        securityRepository.ensureLockedOnNewBoot(applicationContext)
+
         val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
         isScreenOnFlow.value = powerManager?.isInteractive ?: true
 
@@ -87,13 +87,11 @@ class VaultShieldService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.getBooleanExtra(EXTRA_CLEAR_ALLOWED, false) == true) {
-            temporarilyAllowedPackage = null
-            lastInterceptedPackage = null
+            ShieldSessionManager.clearSessions()
         }
         val allowedPkg = intent?.getStringExtra(EXTRA_ALLOW_PACKAGE)
         if (allowedPkg != null) {
-            temporarilyAllowedPackage = allowedPkg
-            allowTimestampMs = System.currentTimeMillis()
+            ShieldSessionManager.allowSession(allowedPkg)
         }
         return START_STICKY
     }
@@ -128,6 +126,12 @@ class VaultShieldService : Service() {
                     isScreenOnFlow.first { it }
                 }
 
+                // When 0ms Accessibility Shield is active, skip UsageStats polling completely to save battery
+                if (permissionManager.isAccessibilityServiceEnabled()) {
+                    delay(5000)
+                    continue
+                }
+
                 try {
                     val config = securityRepository.securityConfig.value
                     val activeMode = config.activeMode
@@ -146,19 +150,11 @@ class VaultShieldService : Service() {
                         if (hiddenForCurrentMode.isNotEmpty()) {
                             val currentPkg = getForegroundPackage(usageStatsManager)
                             if (currentPkg != null) {
-                                if (currentPkg == packageName) {
-                                    if (System.currentTimeMillis() - allowTimestampMs > 2500L) {
-                                        lastInterceptedPackage = null
-                                        temporarilyAllowedPackage = null
-                                    }
-                                } else if (hiddenForCurrentMode.contains(currentPkg)) {
-                                    if (currentPkg != temporarilyAllowedPackage && currentPkg != lastInterceptedPackage) {
-                                        lastInterceptedPackage = currentPkg
+                                ShieldSessionManager.onForegroundPackageObserved(currentPkg, packageName)
+                                if (currentPkg != packageName && hiddenForCurrentMode.contains(currentPkg)) {
+                                    if (ShieldSessionManager.tryAcquireIntercept(currentPkg)) {
                                         interceptApp(currentPkg)
                                     }
-                                } else {
-                                    lastInterceptedPackage = null
-                                    temporarilyAllowedPackage = null
                                 }
                             }
                         }
@@ -271,6 +267,7 @@ class VaultShieldService : Service() {
         }
 
         fun allowSessionForPackage(context: Context, packageName: String) {
+            ShieldSessionManager.allowSession(packageName)
             try {
                 val intent = Intent(context, VaultShieldService::class.java).apply {
                     putExtra(EXTRA_ALLOW_PACKAGE, packageName)
@@ -280,6 +277,7 @@ class VaultShieldService : Service() {
         }
 
         fun clearAllowedSessions(context: Context) {
+            ShieldSessionManager.clearSessions()
             try {
                 val intent = Intent(context, VaultShieldService::class.java).apply {
                     putExtra(EXTRA_CLEAR_ALLOWED, true)

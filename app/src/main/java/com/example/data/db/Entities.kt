@@ -39,3 +39,15 @@ data class VaultMediaEntity(
     val fileSizeBytes: Long = 0L,
     val dateAddedMs: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "missed_notifications")
+data class MissedNotificationEntity(
+    @PrimaryKey
+    val id: String = UUID.randomUUID().toString(),
+    val packageName: String,
+    val appName: String,
+    val title: String,
+    val content: String,
+    val modeTriggered: Int,
+    val receivedAtMs: Long = System.currentTimeMillis()
+)

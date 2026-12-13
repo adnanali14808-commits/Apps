@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.data.db.AegisDatabase
 import com.example.data.db.HiddenAppEntity
+import com.example.data.db.MissedNotificationEntity
 import com.example.data.db.SecretNoteEntity
 import com.example.data.db.VaultMediaEntity
 import kotlinx.coroutines.flow.Flow
@@ -10,6 +11,8 @@ class VaultRepository(private val database: AegisDatabase) {
     val hiddenApps: Flow<List<HiddenAppEntity>> = database.hiddenAppDao().getAllHiddenApps()
     val secretNotes: Flow<List<SecretNoteEntity>> = database.secretNoteDao().getAllSecretNotes()
     val vaultMedia: Flow<List<VaultMediaEntity>> = database.vaultMediaDao().getAllVaultMedia()
+    val missedNotifications: Flow<List<MissedNotificationEntity>> =
+        database.missedNotificationDao().getAllMissedNotifications()
 
     suspend fun addHiddenApp(
         packageName: String,
@@ -98,5 +101,13 @@ class VaultRepository(private val database: AegisDatabase) {
 
     suspend fun deleteVaultMedia(id: String) {
         database.vaultMediaDao().deleteById(id)
+    }
+
+    suspend fun deleteMissedNotification(id: String) {
+        database.missedNotificationDao().deleteById(id)
+    }
+
+    suspend fun clearAllMissedNotifications() {
+        database.missedNotificationDao().clearAll()
     }
 }

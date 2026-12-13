@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -25,6 +26,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
         enableEdgeToEdge()
         handleIncomingIntent(intent)
 
@@ -137,6 +142,7 @@ fun AegisVaultApp(
                     onSelectTab = viewModel::onSelectTab,
                     onSearchQueryChanged = viewModel::onSearchQueryChanged,
                     onLockVault = viewModel::onLockVault,
+                    onPanicSwitch = viewModel::onPanicSwitchToSafeMode,
                     // App actions
                     onOpenAppPicker = viewModel::onOpenAppPicker,
                     onDismissAppPicker = viewModel::onDismissAppPicker,
@@ -160,10 +166,16 @@ fun AegisVaultApp(
                     onSelectMedia = viewModel::onSelectMedia,
                     onAddMedia = viewModel::onAddMedia,
                     onDeleteMedia = viewModel::onDeleteMedia,
+                    // Alerts actions
+                    onDeleteMissedAlert = viewModel::onDeleteMissedAlert,
+                    onClearAllMissedAlerts = viewModel::onClearAllMissedAlerts,
                     onClearFeedback = viewModel::clearFeedback,
                     // Permission & Launcher actions
                     onRequestUsageStats = viewModel::onRequestUsageStatsPermission,
                     onRequestOverlay = viewModel::onRequestOverlayPermission,
+                    onRequestAccessibility = viewModel::onRequestAccessibilityPermission,
+                    onRequestNotificationListener = viewModel::onRequestNotificationListenerPermission,
+                    onRequestIgnoreBattery = viewModel::onRequestIgnoreBatteryOptimization,
                     getDefaultLauncherIntent = viewModel::getDefaultLauncherRequestIntent,
                     onOpenHomeLauncherSettings = viewModel::onOpenHomeLauncherSettings,
                     onRefreshPermissions = viewModel::refreshPermissions,

@@ -12,6 +12,7 @@ import com.example.data.model.SecurityConfig
 import com.example.data.model.VaultMode
 import com.example.data.repository.InstalledAppItem
 import com.example.data.repository.PackageManagerRepository
+import com.example.data.security.PermissionManager
 import com.example.data.security.SecurityRepository
 import com.example.service.VaultShieldService
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +40,7 @@ data class LauncherUiState(
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val packageManagerRepository = PackageManagerRepository(application)
     private val securityRepository = SecurityRepository.getInstance(application)
+    private val permissionManager = PermissionManager(application)
     private val hiddenAppsFlow = AegisDatabase.getInstance(application).hiddenAppDao().getAllHiddenApps()
 
     private val installedAppsFlow = MutableStateFlow<List<InstalledAppItem>>(emptyList())
@@ -46,7 +48,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     init {
+        ensureBootProtectionActive()
         observeAppsAndMode()
+        refreshInstalledApps()
+    }
+
+    private fun ensureBootProtectionActive() {
+        val context = getApplication<Application>()
+        securityRepository.ensureLockedOnNewBoot(context)
+        val config = securityRepository.securityConfig.value
+        if (config.isSetupComplete && (
+                config.isGatewayEnabled ||
+                    permissionManager.hasUsageStatsPermission() ||
+                    permissionManager.isAccessibilityServiceEnabled()
+                )
+        ) {
+            VaultShieldService.startService(context)
+        }
+    }
+
+    fun onLauncherResumed() {
+        ensureBootProtectionActive()
         refreshInstalledApps()
     }
 
@@ -151,6 +173,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         context.startActivity(intent)
+    }
+
+    fun onPanicSwitch() {
+        val config = securityRepository.securityConfig.value
+        if (!config.isSetupComplete || config.activeMode != VaultMode.MODE_1_FULL) return
+        VaultShieldService.clearAllowedSessions(getApplication())
+        securityRepository.activatePanicSafeMode()
+        clearSearch()
     }
 
     private fun selectDockApps(visibleApps: List<InstalledAppItem>): List<InstalledAppItem> {

@@ -2,6 +2,8 @@ package com.example.data.security
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
+import android.provider.Settings
 import com.example.data.model.AuthMethodType
 import com.example.data.model.CredentialSlot
 import com.example.data.model.ModeSecurityProfile
@@ -222,6 +224,80 @@ class SecurityRepository private constructor(context: Context) {
     }
 
     /**
+     * Detects if the device rebooted since the app was last active using BOOT_COUNT & elapsedRealtime,
+     * ensuring the 3-Mode Gateway automatically locks after every restart even on strict OEM ROMs.
+     */
+    @Synchronized
+    fun ensureLockedOnNewBoot(context: Context) {
+        val currentElapsed = try {
+            SystemClock.elapsedRealtime()
+        } catch (_: Throwable) {
+            0L
+        }
+        val currentBootCount = try {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        } catch (_: Throwable) {
+            -1
+        }
+
+        val lastBootCount = prefs.getInt(KEY_LAST_BOOT_COUNT, -1)
+        val lastElapsed = prefs.getLong(KEY_LAST_ELAPSED_REALTIME, -1L)
+
+        val rebootDetected = when {
+            lastBootCount == -1 && lastElapsed == -1L -> false
+            currentBootCount != -1 && lastBootCount != -1 -> currentBootCount != lastBootCount
+            lastElapsed > 0L && currentElapsed > 0L -> currentElapsed < lastElapsed
+            else -> false
+        }
+
+        val editor = prefs.edit()
+        if (currentBootCount != -1) {
+            editor.putInt(KEY_LAST_BOOT_COUNT, currentBootCount)
+        }
+        if (currentElapsed > 0L) {
+            editor.putLong(KEY_LAST_ELAPSED_REALTIME, currentElapsed)
+        }
+
+        if (rebootDetected) {
+            val current = _securityConfig.value
+            if (current.isSetupComplete && current.isGatewayEnabled) {
+                editor.putBoolean(KEY_GATEWAY_LOCKED, true)
+            }
+        }
+        editor.apply()
+
+        if (rebootDetected) {
+            _securityConfig.value = loadConfig()
+        }
+    }
+
+    /**
+     * Instantly switches into Clean Guest (Mode 2) or Max Privacy (Mode 3) for 1-tap panic escape.
+     * Falls back to locking the Gateway if neither Mode 2 nor Mode 3 credential is configured yet.
+     */
+    fun activatePanicSafeMode(): VaultMode? {
+        val current = _securityConfig.value
+        if (!current.isSetupComplete) return null
+
+        val targetSafeMode = when {
+            current.mode2.hasAnyCredential -> VaultMode.MODE_2_GUEST
+            current.mode3.hasAnyCredential -> VaultMode.MODE_3_PRIVACY
+            else -> null
+        }
+
+        if (targetSafeMode != null) {
+            prefs.edit()
+                .putInt(KEY_ACTIVE_MODE, targetSafeMode.id)
+                .putBoolean(KEY_GATEWAY_LOCKED, false)
+                .apply()
+            _securityConfig.value = loadConfig()
+        } else if (current.isGatewayEnabled) {
+            setGatewayLocked(true)
+        }
+        return targetSafeMode
+    }
+
+    /**
      * Verifies input silently across Mode 1, Mode 2, and Mode 3 for the selected auth method.
      */
     fun verifyGatewayCredential(method: AuthMethodType, input: String): GatewayVerifyResult {
@@ -314,6 +390,8 @@ class SecurityRepository private constructor(context: Context) {
 
         private const val KEY_FAILED_ATTEMPTS = "key_failed_attempts"
         private const val KEY_LOCKOUT_UNTIL = "key_lockout_until"
+        private const val KEY_LAST_BOOT_COUNT = "key_last_boot_count"
+        private const val KEY_LAST_ELAPSED_REALTIME = "key_last_elapsed_realtime"
 
         private const val MAX_FAILED_ATTEMPTS = 5
         private const val LOCKOUT_DURATION_MS = 30_000L // 30 seconds

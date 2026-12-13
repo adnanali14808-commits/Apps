@@ -1,20 +1,30 @@
 package com.example.data.security
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import androidx.core.content.ContextCompat
+import com.example.service.AegisAccessibilityService
+import com.example.service.AegisNotificationListenerService
 
 data class ShieldPermissionsState(
     val hasUsageStats: Boolean,
     val hasOverlay: Boolean,
     val isShieldActive: Boolean,
-    val isDefaultLauncher: Boolean = false
+    val isDefaultLauncher: Boolean = false,
+    val hasAccessibility: Boolean = false,
+    val hasNotificationListener: Boolean = false,
+    val isBatteryUnrestricted: Boolean = false,
+    val hasPostNotifications: Boolean = true
 )
 
 class PermissionManager(private val context: Context) {
@@ -40,6 +50,42 @@ class PermissionManager(private val context: Context) {
 
     fun hasOverlayPermission(): Boolean {
         return Settings.canDrawOverlays(context)
+    }
+
+    fun isAccessibilityServiceEnabled(): Boolean {
+        val expectedComponent = ComponentName(context, AegisAccessibilityService::class.java)
+        val enabledServices = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabledServices.split(':')
+            .any { ComponentName.unflattenFromString(it) == expectedComponent }
+    }
+
+    fun isNotificationListenerEnabled(): Boolean {
+        val expectedComponent = ComponentName(context, AegisNotificationListenerService::class.java)
+        val enabledListeners = Settings.Secure.getString(
+            context.contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        return enabledListeners.split(':')
+            .any { ComponentName.unflattenFromString(it) == expectedComponent }
+    }
+
+    fun isBatteryOptimizationIgnored(): Boolean {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return powerManager.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    fun hasPostNotificationsPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
     }
 
     fun isDefaultHomeLauncher(): Boolean {
@@ -84,22 +130,27 @@ class PermissionManager(private val context: Context) {
             }
             context.startActivity(intent)
         } catch (_: Exception) {
-            val intent = Intent(Settings.ACTION_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+            openGeneralSettings()
         }
     }
 
     fun getPermissionsState(isServiceRunning: Boolean): ShieldPermissionsState {
         val usage = hasUsageStatsPermission()
         val overlay = hasOverlayPermission()
+        val accessibility = isAccessibilityServiceEnabled()
+        val notificationListener = isNotificationListenerEnabled()
+        val batteryUnrestricted = isBatteryOptimizationIgnored()
+        val postNotifications = hasPostNotificationsPermission()
         val defaultLauncher = isDefaultHomeLauncher()
         return ShieldPermissionsState(
             hasUsageStats = usage,
             hasOverlay = overlay,
-            isShieldActive = usage && overlay && isServiceRunning,
-            isDefaultLauncher = defaultLauncher
+            isShieldActive = (accessibility || usage) && overlay && isServiceRunning,
+            isDefaultLauncher = defaultLauncher,
+            hasAccessibility = accessibility,
+            hasNotificationListener = notificationListener,
+            isBatteryUnrestricted = batteryUnrestricted,
+            hasPostNotifications = postNotifications
         )
     }
 
@@ -110,10 +161,7 @@ class PermissionManager(private val context: Context) {
             }
             context.startActivity(intent)
         } catch (_: Exception) {
-            val intent = Intent(Settings.ACTION_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+            openGeneralSettings()
         }
     }
 
@@ -127,10 +175,57 @@ class PermissionManager(private val context: Context) {
             }
             context.startActivity(intent)
         } catch (_: Exception) {
-            val intent = Intent(Settings.ACTION_SETTINGS).apply {
+            openGeneralSettings()
+        }
+    }
+
+    fun requestAccessibilityPermission() {
+        try {
+            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+        } catch (_: Exception) {
+            openGeneralSettings()
         }
+    }
+
+    fun requestNotificationListenerPermission() {
+        try {
+            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            openGeneralSettings()
+        }
+    }
+
+    fun requestIgnoreBatteryOptimization() {
+        try {
+            val intent = Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                openGeneralSettings()
+            }
+        }
+    }
+
+    private fun openGeneralSettings() {
+        val intent = Intent(Settings.ACTION_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
     }
 }
