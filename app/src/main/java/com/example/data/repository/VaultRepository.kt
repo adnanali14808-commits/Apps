@@ -41,6 +41,14 @@ class VaultRepository(private val database: AegisDatabase) {
         database.hiddenAppDao().updateConcealedStatus(packageName, isConcealed)
     }
 
+    suspend fun setHideInMode2(packageName: String, hide: Boolean) {
+        database.hiddenAppDao().updateHideInMode2(packageName, hide)
+    }
+
+    suspend fun setHideInMode3(packageName: String, hide: Boolean) {
+        database.hiddenAppDao().updateHideInMode3(packageName, hide)
+    }
+
     suspend fun saveSecretNote(
         id: String? = null,
         title: String,

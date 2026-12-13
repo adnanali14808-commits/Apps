@@ -1,6 +1,11 @@
 package com.example
 
+import com.example.data.model.AuthMethodType
+import com.example.data.model.CredentialSlot
+import com.example.data.model.ModeSecurityProfile
+import com.example.data.model.SecurityConfig
 import com.example.data.model.SecurityCrypto
+import com.example.data.model.VaultMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -31,5 +36,45 @@ class ExampleUnitTest {
 
         assertNotEquals(salt1, salt2)
         assertNotEquals(hash1, hash2)
+    }
+
+    @Test
+    fun `security config distinguishes distinct mode credentials across modes 1 2 and 3`() {
+        val salt1 = SecurityCrypto.generateSalt()
+        val salt2 = SecurityCrypto.generateSalt()
+        val salt3 = SecurityCrypto.generateSalt()
+
+        val config = SecurityConfig(
+            isSetupComplete = true,
+            mode1 = ModeSecurityProfile(
+                mode = VaultMode.MODE_1_FULL,
+                pin = CredentialSlot(true, salt1, SecurityCrypto.hashCredential("1111", salt1))
+            ),
+            mode2 = ModeSecurityProfile(
+                mode = VaultMode.MODE_2_GUEST,
+                pin = CredentialSlot(true, salt2, SecurityCrypto.hashCredential("2222", salt2))
+            ),
+            mode3 = ModeSecurityProfile(
+                mode = VaultMode.MODE_3_PRIVACY,
+                pattern = CredentialSlot(true, salt3, SecurityCrypto.hashCredential("0-1-2-5", salt3))
+            )
+        )
+
+        assertEquals(listOf(AuthMethodType.PIN, AuthMethodType.PATTERN), config.configuredMethods)
+        assertTrue(config.profileFor(VaultMode.MODE_2_GUEST).hasAnyCredential)
+        assertTrue(
+            SecurityCrypto.verifyCredential(
+                "2222",
+                config.mode2.pin.salt,
+                config.mode2.pin.hash
+            )
+        )
+        assertFalse(
+            SecurityCrypto.verifyCredential(
+                "1111",
+                config.mode2.pin.salt,
+                config.mode2.pin.hash
+            )
+        )
     }
 }

@@ -75,10 +75,13 @@ import com.example.ui.theme.TextTertiary
 fun HiddenAppsView(
     hiddenApps: List<HiddenAppEntity>,
     searchQuery: String,
+    isDefaultLauncher: Boolean = false,
     getAppIcon: (String) -> Bitmap?,
     onLaunchApp: (HiddenAppEntity) -> Unit,
     onOpenConcealmentGuidance: (HiddenAppEntity) -> Unit,
     onUnhideApp: (HiddenAppEntity) -> Unit,
+    onToggleHideInMode2: (HiddenAppEntity, Boolean) -> Unit = { _, _ -> },
+    onToggleHideInMode3: (HiddenAppEntity, Boolean) -> Unit = { _, _ -> },
     onOpenAppPicker: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -120,10 +123,13 @@ fun HiddenAppsView(
                 val icon = remember(app.packageName) { getAppIcon(app.packageName) }
                 HiddenAppCard(
                     app = app,
+                    isHiddenOnHome = app.isConcealedFromLauncher || isDefaultLauncher,
                     iconBitmap = icon,
                     onLaunch = { onLaunchApp(app) },
                     onConcealment = { onOpenConcealmentGuidance(app) },
-                    onUnhide = { onUnhideApp(app) }
+                    onUnhide = { onUnhideApp(app) },
+                    onToggleMode2 = { onToggleHideInMode2(app, !app.hideInMode2) },
+                    onToggleMode3 = { onToggleHideInMode3(app, !app.hideInMode3) }
                 )
             }
         }
@@ -133,10 +139,13 @@ fun HiddenAppsView(
 @Composable
 private fun HiddenAppCard(
     app: HiddenAppEntity,
+    isHiddenOnHome: Boolean,
     iconBitmap: Bitmap?,
     onLaunch: () -> Unit,
     onConcealment: () -> Unit,
-    onUnhide: () -> Unit
+    onUnhide: () -> Unit,
+    onToggleMode2: () -> Unit,
+    onToggleMode3: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -166,7 +175,7 @@ private fun HiddenAppCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(
-                            if (app.isConcealedFromLauncher)
+                            if (isHiddenOnHome)
                                 NeonEmerald.copy(alpha = 0.15f)
                             else
                                 ElectricAmber.copy(alpha = 0.15f)
@@ -174,10 +183,10 @@ private fun HiddenAppCard(
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = if (app.isConcealedFromLauncher) "CONCEALED" else "VISIBLE IN OS",
+                        text = if (isHiddenOnHome) "HIDDEN FROM HOME" else "VISIBLE IN OS",
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (app.isConcealedFromLauncher) NeonEmerald else ElectricAmber
+                        color = if (isHiddenOnHome) NeonEmerald else ElectricAmber
                     )
                 }
 
@@ -292,6 +301,60 @@ private fun HiddenAppCard(
                 fontSize = 11.sp,
                 color = TextTertiary
             )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Per-Mode Hiding Profile Chips (Mode 2 & Mode 3)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            if (app.hideInMode2) CyberCyan.copy(alpha = 0.2f) else ObsidianSurfaceVariant
+                        )
+                        .border(
+                            1.dp,
+                            if (app.hideInMode2) CyberCyan else ObsidianBorder,
+                            RoundedCornerShape(6.dp)
+                        )
+                        .clickable { onToggleMode2() }
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .testTag("toggle_m2_${app.packageName}")
+                ) {
+                    Text(
+                        text = if (app.hideInMode2) "M2 • Hide" else "M2 • Show",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (app.hideInMode2) CyberCyan else TextTertiary
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            if (app.hideInMode3) ElectricAmber.copy(alpha = 0.2f) else ObsidianSurfaceVariant
+                        )
+                        .border(
+                            1.dp,
+                            if (app.hideInMode3) ElectricAmber else ObsidianBorder,
+                            RoundedCornerShape(6.dp)
+                        )
+                        .clickable { onToggleMode3() }
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .testTag("toggle_m3_${app.packageName}")
+                ) {
+                    Text(
+                        text = if (app.hideInMode3) "M3 • Hide" else "M3 • Show",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (app.hideInMode3) ElectricAmber else TextTertiary
+                    )
+                }
+            }
         }
     }
 }

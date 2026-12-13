@@ -144,6 +144,8 @@ fun AegisVaultApp(
                     onLaunchApp = viewModel::onLaunchHiddenApp,
                     onUnhideApp = viewModel::onUnhideApp,
                     onToggleConcealment = viewModel::onToggleConcealment,
+                    onToggleHideInMode2 = viewModel::onToggleHideInMode2,
+                    onToggleHideInMode3 = viewModel::onToggleHideInMode3,
                     onOpenConcealmentGuidance = viewModel::onOpenConcealmentGuidance,
                     onDismissConcealmentGuidance = viewModel::onDismissConcealmentGuidance,
                     onOpenSystemSettings = viewModel::onOpenSystemAppDetails,
@@ -159,14 +161,19 @@ fun AegisVaultApp(
                     onAddMedia = viewModel::onAddMedia,
                     onDeleteMedia = viewModel::onDeleteMedia,
                     onClearFeedback = viewModel::clearFeedback,
-                    // Permission actions
+                    // Permission & Launcher actions
                     onRequestUsageStats = viewModel::onRequestUsageStatsPermission,
                     onRequestOverlay = viewModel::onRequestOverlayPermission,
-                    // Settings actions
+                    getDefaultLauncherIntent = viewModel::getDefaultLauncherRequestIntent,
+                    onOpenHomeLauncherSettings = viewModel::onOpenHomeLauncherSettings,
+                    onRefreshPermissions = viewModel::refreshPermissions,
+                    // Settings & 3-Mode actions
                     onOpenSettings = viewModel::onOpenSettings,
                     onDismissSettings = viewModel::onDismissSettings,
-                    onSaveConfiguredCredential = viewModel::onSaveConfiguredCredential,
-                    onRemoveCredential = viewModel::onRemoveCredential,
+                    onSaveModeCredential = viewModel::onSaveModeCredential,
+                    onRemoveModeCredential = viewModel::onRemoveModeCredential,
+                    onToggleGatewayEnabled = viewModel::onToggleGatewayEnabled,
+                    onSwitchActiveMode = viewModel::onSwitchActiveMode,
                     onResetAllSecurity = viewModel::onResetAllSecurity
                 )
             }

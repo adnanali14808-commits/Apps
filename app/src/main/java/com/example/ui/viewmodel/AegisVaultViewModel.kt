@@ -1,14 +1,17 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.LauncherActivity
 import com.example.data.db.AegisDatabase
 import com.example.data.db.HiddenAppEntity
 import com.example.data.db.SecretNoteEntity
 import com.example.data.db.VaultMediaEntity
 import com.example.data.model.AuthMethodType
 import com.example.data.model.SecurityConfig
+import com.example.data.model.VaultMode
 import com.example.data.repository.InstalledAppItem
 import com.example.data.repository.PackageManagerRepository
 import com.example.data.repository.VaultRepository
@@ -77,7 +80,7 @@ data class AegisUiState(
 )
 
 class AegisVaultViewModel(application: Application) : AndroidViewModel(application) {
-    private val securityRepository = SecurityRepository(application)
+    private val securityRepository = SecurityRepository.getInstance(application)
     private val packageManagerRepository = PackageManagerRepository(application)
     private val vaultRepository = VaultRepository(AegisDatabase.getInstance(application))
     private val permissionManager = PermissionManager(application)
@@ -114,7 +117,8 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
         val permState = permissionManager.getPermissionsState(isServiceRunning = true)
         _uiState.update { it.copy(shieldPermissions = permState) }
 
-        if (permState.hasUsageStats) {
+        val config = securityRepository.securityConfig.value
+        if (config.isSetupComplete && (permState.hasUsageStats || config.isGatewayEnabled)) {
             VaultShieldService.startService(getApplication())
         }
     }
@@ -125,6 +129,12 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
 
     fun onRequestOverlayPermission() {
         permissionManager.requestOverlayPermission()
+    }
+
+    fun getDefaultLauncherRequestIntent() = permissionManager.createDefaultLauncherRequestIntent()
+
+    fun onOpenHomeLauncherSettings() {
+        permissionManager.openHomeLauncherSettings()
     }
 
     fun onInterceptPackage(packageName: String) {
@@ -241,6 +251,7 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
 
         val method = _uiState.value.pendingSetupMethod
         securityRepository.saveMasterCredential(method, original)
+        VaultShieldService.startService(getApplication())
 
         _uiState.update {
             it.copy(
@@ -248,7 +259,7 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
                 authMethod = method,
                 pendingCredential = "",
                 setupError = null,
-                feedbackMessage = "Aegis Master Shield configured successfully"
+                feedbackMessage = "Aegis Mode 1 Master Shield configured successfully"
             )
         }
     }
@@ -336,34 +347,60 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
     private fun tryUnlock(input: String) {
         if (input.isBlank()) return
         val currentMethod = _uiState.value.authMethod
-        val result = securityRepository.verifyCredential(currentMethod, input)
+        val result = securityRepository.verifyGatewayCredential(currentMethod, input)
         when (result) {
-            is SecurityRepository.VerifyResult.Success -> {
+            is SecurityRepository.GatewayVerifyResult.Success -> {
                 val intercepted = _uiState.value.interceptedPackage
                 if (intercepted != null) {
-                    VaultShieldService.allowSessionForPackage(getApplication(), intercepted)
-                    packageManagerRepository.launchApp(intercepted)
-                    _uiState.update {
-                        it.copy(
-                            authState = AuthState.Unlocked,
-                            interceptedPackage = null,
-                            interceptedAppName = null,
-                            lockInput = "",
-                            lockError = null
-                        )
+                    if (result.mode == VaultMode.MODE_1_FULL) {
+                        VaultShieldService.allowSessionForPackage(getApplication(), intercepted)
+                        packageManagerRepository.launchApp(intercepted)
+                        _uiState.update {
+                            it.copy(
+                                authState = AuthState.Unlocked,
+                                interceptedPackage = null,
+                                interceptedAppName = null,
+                                lockInput = "",
+                                lockError = null
+                            )
+                        }
+                    } else {
+                        // Entering Mode 2 or 3 code on an intercepted hidden app does NOT open the app
+                        VaultShieldService.clearAllowedSessions(getApplication())
+                        _uiState.update {
+                            it.copy(
+                                lockInput = "",
+                                lockError = "Master Mode 1 credential required to open restricted app",
+                                shakeErrorTrigger = it.shakeErrorTrigger + 1
+                            )
+                        }
                     }
                 } else {
-                    _uiState.update {
-                        it.copy(
-                            authState = AuthState.Unlocked,
-                            lockInput = "",
-                            lockError = null,
-                            lockoutSeconds = 0
-                        )
+                    if (result.mode == VaultMode.MODE_1_FULL) {
+                        _uiState.update {
+                            it.copy(
+                                authState = AuthState.Unlocked,
+                                lockInput = "",
+                                lockError = null,
+                                lockoutSeconds = 0
+                            )
+                        }
+                    } else {
+                        // Mode 2 or Mode 3 code switches mode and exits straight to Stealth Home without opening Vault!
+                        VaultShieldService.clearAllowedSessions(getApplication())
+                        _uiState.update {
+                            it.copy(
+                                authState = AuthState.Locked,
+                                lockInput = "",
+                                lockError = null,
+                                lockoutSeconds = 0
+                            )
+                        }
+                        launchStealthHome()
                     }
                 }
             }
-            is SecurityRepository.VerifyResult.Failed -> {
+            is SecurityRepository.GatewayVerifyResult.Failed -> {
                 _uiState.update {
                     it.copy(
                         lockInput = "",
@@ -372,7 +409,7 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
             }
-            is SecurityRepository.VerifyResult.LockedOut -> {
+            is SecurityRepository.GatewayVerifyResult.LockedOut -> {
                 _uiState.update {
                     it.copy(
                         lockInput = "",
@@ -384,6 +421,14 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
                 startLockoutCountdown(result.remainingSeconds)
             }
         }
+    }
+
+    private fun launchStealthHome() {
+        val context = getApplication<Application>()
+        val intent = Intent(context, LauncherActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        context.startActivity(intent)
     }
 
     private fun startLockoutCountdown(seconds: Int) {
@@ -420,24 +465,72 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun onSaveConfiguredCredential(method: AuthMethodType, credential: String) {
-        securityRepository.saveMasterCredential(method, credential)
+        onSaveModeCredential(VaultMode.MODE_1_FULL, method, credential)
+    }
+
+    fun onSaveModeCredential(mode: VaultMode, method: AuthMethodType, credential: String): String? {
+        val error = securityRepository.saveModeCredential(mode, method, credential)
+        if (error == null) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessage = "${mode.title} ${method.label} updated",
+                    authMethod = if (mode == VaultMode.MODE_1_FULL) method else it.authMethod
+                )
+            }
+        }
+        return error
+    }
+
+    fun onRemoveCredential(method: AuthMethodType) {
+        onRemoveModeCredential(VaultMode.MODE_1_FULL, method)
+    }
+
+    fun onRemoveModeCredential(mode: VaultMode, method: AuthMethodType) {
+        val success = securityRepository.removeModeCredential(mode, method)
+        if (success) {
+            _uiState.update {
+                it.copy(feedbackMessage = "${mode.shortLabel} ${method.label} removed")
+            }
+        } else {
+            _uiState.update {
+                it.copy(feedbackMessage = "Cannot remove the only configured Mode 1 master method")
+            }
+        }
+    }
+
+    fun onToggleGatewayEnabled(enabled: Boolean) {
+        securityRepository.setGatewayEnabled(enabled)
+        if (enabled) {
+            VaultShieldService.startService(getApplication())
+        }
         _uiState.update {
             it.copy(
-                feedbackMessage = "${method.label} updated successfully",
-                authMethod = method
+                feedbackMessage = if (enabled) {
+                    "Screen-wake 3-Mode Gateway enabled"
+                } else {
+                    "Screen-wake 3-Mode Gateway paused"
+                }
             )
         }
     }
 
-    fun onRemoveCredential(method: AuthMethodType) {
-        val success = securityRepository.removeCredential(method)
-        if (success) {
+    fun onSwitchActiveMode(mode: VaultMode) {
+        securityRepository.setActiveMode(mode)
+        securityRepository.setGatewayLocked(false)
+        if (mode != VaultMode.MODE_1_FULL) {
+            VaultShieldService.clearAllowedSessions(getApplication())
             _uiState.update {
-                it.copy(feedbackMessage = "${method.label} removed")
+                it.copy(
+                    authState = AuthState.Locked,
+                    isSettingsOpen = false,
+                    lockInput = "",
+                    lockError = null
+                )
             }
+            launchStealthHome()
         } else {
             _uiState.update {
-                it.copy(feedbackMessage = "Cannot remove the only configured unlock method")
+                it.copy(feedbackMessage = "Switched to Mode 1 • Full Owner")
             }
         }
     }
@@ -533,6 +626,18 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
     fun onToggleConcealment(app: HiddenAppEntity, isConcealed: Boolean) {
         viewModelScope.launch {
             vaultRepository.toggleConcealmentStatus(app.packageName, isConcealed)
+        }
+    }
+
+    fun onToggleHideInMode2(app: HiddenAppEntity, hide: Boolean) {
+        viewModelScope.launch {
+            vaultRepository.setHideInMode2(app.packageName, hide)
+        }
+    }
+
+    fun onToggleHideInMode3(app: HiddenAppEntity, hide: Boolean) {
+        viewModelScope.launch {
+            vaultRepository.setHideInMode3(app.packageName, hide)
         }
     }
 

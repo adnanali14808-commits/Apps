@@ -8,6 +8,7 @@
     <string name="btn_unlock">Unlock Vault</string>
     <string name="btn_confirm">Confirm</string>
     <string name="btn_cancel">Cancel</string>
+    <string name="launcher_name">Aegis Home</string>
     <string name="dialog_conceal_title">Conceal from Phone Launcher</string>
-    <string name="dialog_conceal_desc">To completely hide this app from your public home screen and app drawer without changing your default launcher, tap below to open system settings where you can disable or uninstall the public icon.</string>
+    <string name="dialog_conceal_desc">Set Aegis Home as your default launcher to completely remove hidden apps from your home screen and app drawer, or use App Info to disable the public icon.</string>
 </resources>

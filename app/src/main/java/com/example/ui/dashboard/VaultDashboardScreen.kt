@@ -1,5 +1,6 @@
 package com.example.ui.dashboard
 
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -29,12 +30,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import com.example.data.model.AuthMethodType
+import com.example.data.model.VaultMode
 import com.example.ui.settings.VaultSettingsDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -97,6 +100,8 @@ fun VaultDashboardScreen(
     onLaunchApp: (HiddenAppEntity) -> Unit,
     onUnhideApp: (HiddenAppEntity) -> Unit,
     onToggleConcealment: (HiddenAppEntity, Boolean) -> Unit,
+    onToggleHideInMode2: (HiddenAppEntity, Boolean) -> Unit = { _, _ -> },
+    onToggleHideInMode3: (HiddenAppEntity, Boolean) -> Unit = { _, _ -> },
     onOpenConcealmentGuidance: (HiddenAppEntity) -> Unit,
     onDismissConcealmentGuidance: () -> Unit,
     onOpenSystemSettings: (String) -> Unit,
@@ -114,15 +119,26 @@ fun VaultDashboardScreen(
     onClearFeedback: () -> Unit,
     onRequestUsageStats: () -> Unit = {},
     onRequestOverlay: () -> Unit = {},
+    getDefaultLauncherIntent: () -> Intent = { Intent() },
+    onOpenHomeLauncherSettings: () -> Unit = {},
+    onRefreshPermissions: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onDismissSettings: () -> Unit = {},
-    onSaveConfiguredCredential: (AuthMethodType, String) -> Unit = { _, _ -> },
-    onRemoveCredential: (AuthMethodType) -> Unit = {},
+    onSaveModeCredential: (VaultMode, AuthMethodType, String) -> String? = { _, _, _ -> null },
+    onRemoveModeCredential: (VaultMode, AuthMethodType) -> Unit = { _, _ -> },
+    onToggleGatewayEnabled: (Boolean) -> Unit = {},
+    onSwitchActiveMode: (VaultMode) -> Unit = {},
     onResetAllSecurity: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isSearchExpanded by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val defaultLauncherPrompt = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        onRefreshPermissions()
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -438,6 +454,20 @@ fun VaultDashboardScreen(
             when (state.currentTab) {
                 VaultTab.APPS -> {
                     Column(modifier = Modifier.fillMaxSize()) {
+                        StealthLauncherBanner(
+                            isDefaultLauncher = state.shieldPermissions.isDefaultLauncher,
+                            onActivateLauncher = {
+                                defaultLauncherPrompt.launch(getDefaultLauncherIntent())
+                            },
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                        )
+                        ThreeModeStatusBanner(
+                            hasMode2 = state.securityConfig.mode2.hasAnyCredential,
+                            hasMode3 = state.securityConfig.mode3.hasAnyCredential,
+                            isGatewayEnabled = state.securityConfig.isGatewayEnabled,
+                            onOpenSettings = onOpenSettings,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                        )
                         ShieldPermissionsBanner(
                             permissionsState = state.shieldPermissions,
                             onRequestUsageStats = onRequestUsageStats,
@@ -447,10 +477,13 @@ fun VaultDashboardScreen(
                         HiddenAppsView(
                             hiddenApps = state.hiddenApps,
                             searchQuery = state.searchQuery,
+                            isDefaultLauncher = state.shieldPermissions.isDefaultLauncher,
                             getAppIcon = getAppIcon,
                             onLaunchApp = onLaunchApp,
                             onOpenConcealmentGuidance = onOpenConcealmentGuidance,
                             onUnhideApp = onUnhideApp,
+                            onToggleHideInMode2 = onToggleHideInMode2,
+                            onToggleHideInMode3 = onToggleHideInMode3,
                             onOpenAppPicker = onOpenAppPicker,
                             modifier = Modifier.weight(1f)
                         )
@@ -494,6 +527,10 @@ fun VaultDashboardScreen(
         if (state.selectedAppForConcealment != null) {
             ConcealmentGuidanceDialog(
                 app = state.selectedAppForConcealment,
+                isDefaultLauncher = state.shieldPermissions.isDefaultLauncher,
+                onActivateStealthLauncher = {
+                    defaultLauncherPrompt.launch(getDefaultLauncherIntent())
+                },
                 onOpenSystemSettings = onOpenSystemSettings,
                 onOpenUninstall = onOpenSystemUninstall,
                 onToggleConcealment = { isConcealed ->
@@ -516,11 +553,192 @@ fun VaultDashboardScreen(
         if (state.isSettingsOpen) {
             VaultSettingsDialog(
                 securityConfig = state.securityConfig,
-                onSaveCredential = onSaveConfiguredCredential,
-                onRemoveCredential = onRemoveCredential,
+                isDefaultLauncher = state.shieldPermissions.isDefaultLauncher,
+                onRequestDefaultLauncher = {
+                    defaultLauncherPrompt.launch(getDefaultLauncherIntent())
+                },
+                onOpenHomeLauncherSettings = onOpenHomeLauncherSettings,
+                onSaveModeCredential = onSaveModeCredential,
+                onRemoveModeCredential = onRemoveModeCredential,
+                onToggleGatewayEnabled = onToggleGatewayEnabled,
+                onSwitchActiveMode = onSwitchActiveMode,
                 onResetAllSecurity = onResetAllSecurity,
                 onDismiss = onDismissSettings
             )
+        }
+    }
+}
+
+@Composable
+fun ThreeModeStatusBanner(
+    hasMode2: Boolean,
+    hasMode3: Boolean,
+    isGatewayEnabled: Boolean,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val configuredCount = 1 + (if (hasMode2) 1 else 0) + (if (hasMode3) 1 else 0)
+    val isAllReady = hasMode2 && hasMode3 && isGatewayEnabled
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isAllReady) NeonEmerald.copy(alpha = 0.1f) else ObsidianSurface)
+            .border(
+                1.dp,
+                if (isAllReady) NeonEmerald.copy(alpha = 0.45f) else ElectricAmber.copy(alpha = 0.55f),
+                RoundedCornerShape(12.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("three_mode_status_banner")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "3-MODE GATEWAY • $configuredCount/3 CODES SET",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isAllReady) NeonEmerald else ElectricAmber,
+                    letterSpacing = 0.8.sp
+                )
+                Text(
+                    text = if (isAllReady) {
+                        "Mode 1 (Full), Mode 2 (Guest) & Mode 3 (Privacy) active on screen wake"
+                    } else {
+                        "Configure Mode 2 & Mode 3 codes in Settings to unlock 3 environments"
+                    },
+                    fontSize = 10.sp,
+                    color = TextSecondary
+                )
+            }
+
+            if (!isAllReady) {
+                Spacer(modifier = Modifier.width(8.dp))
+                androidx.compose.material3.Button(
+                    onClick = onOpenSettings,
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = ElectricAmber,
+                        contentColor = ObsidianBlack
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("btn_setup_3_modes")
+                ) {
+                    Text("Set Codes", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StealthLauncherBanner(
+    isDefaultLauncher: Boolean,
+    onActivateLauncher: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (isDefaultLauncher) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(CyberCyan.copy(alpha = 0.12f))
+                .border(1.dp, CyberCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("stealth_launcher_active_banner")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Home,
+                    contentDescription = null,
+                    tint = CyberCyan,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "STEALTH LAUNCHER ACTIVE",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CyberCyan,
+                    letterSpacing = 1.sp
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "Icons hidden from Home",
+                    fontSize = 10.sp,
+                    color = TextSecondary
+                )
+            }
+        }
+    } else {
+        androidx.compose.material3.Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .border(1.dp, CyberCyan.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                .testTag("stealth_launcher_prompt_card"),
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = ObsidianSurface)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(CyberCyan.copy(alpha = 0.15f))
+                        .border(1.dp, CyberCyan, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Home,
+                        contentDescription = null,
+                        tint = CyberCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Hide Icons From Home Screen",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Set Aegis Home as default launcher to remove hidden apps completely.",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        lineHeight = 14.sp
+                    )
+                }
+
+                androidx.compose.material3.Button(
+                    onClick = onActivateLauncher,
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = CyberCyan,
+                        contentColor = ObsidianBlack
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.testTag("btn_set_default_launcher")
+                ) {
+                    Text(
+                        text = "Enable",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }

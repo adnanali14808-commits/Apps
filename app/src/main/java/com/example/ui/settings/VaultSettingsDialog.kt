@@ -1,6 +1,5 @@
 package com.example.ui.settings
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,16 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Dialpad
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gesture
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Security
@@ -42,9 +38,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -60,14 +57,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AuthMethodType
 import com.example.data.model.SecurityConfig
+import com.example.data.model.VaultMode
 import com.example.ui.auth.PatternLockCanvas
 import com.example.ui.auth.PinDotIndicator
 import com.example.ui.auth.SecurityKeypad
@@ -87,14 +84,27 @@ import com.example.ui.theme.TextTertiary
 @Composable
 fun VaultSettingsDialog(
     securityConfig: SecurityConfig,
-    onSaveCredential: (AuthMethodType, String) -> Unit,
-    onRemoveCredential: (AuthMethodType) -> Unit,
+    isDefaultLauncher: Boolean = false,
+    onRequestDefaultLauncher: () -> Unit = {},
+    onOpenHomeLauncherSettings: () -> Unit = {},
+    onSaveModeCredential: (VaultMode, AuthMethodType, String) -> String?,
+    onRemoveModeCredential: (VaultMode, AuthMethodType) -> Unit,
+    onToggleGatewayEnabled: (Boolean) -> Unit = {},
+    onSwitchActiveMode: (VaultMode) -> Unit = {},
     onResetAllSecurity: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var configuringMethod by remember { mutableStateOf<AuthMethodType?>(null) }
+    var selectedMode by remember { mutableStateOf(VaultMode.MODE_1_FULL) }
+    var configuringTarget by remember { mutableStateOf<Pair<VaultMode, AuthMethodType>?>(null) }
     var showResetAllConfirm by remember { mutableStateOf(false) }
+
+    val selectedProfile = securityConfig.profileFor(selectedMode)
+    val selectedModeAccent = when (selectedMode) {
+        VaultMode.MODE_1_FULL -> NeonEmerald
+        VaultMode.MODE_2_GUEST -> CyberCyan
+        VaultMode.MODE_3_PRIVACY -> ElectricAmber
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -106,7 +116,7 @@ fun VaultSettingsDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.9f)
+                .fillMaxHeight(0.92f)
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState())
         ) {
@@ -138,13 +148,13 @@ fun VaultSettingsDialog(
 
                     Column {
                         Text(
-                            text = "Vault Security Settings",
+                            text = "3-Mode Security Settings",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
                         )
                         Text(
-                            text = "Multi-Method Authentication & Reset",
+                            text = "Passwords, Screen-Wake Gateway & Launcher",
                             fontSize = 12.sp,
                             color = TextSecondary
                         )
@@ -170,27 +180,58 @@ fun VaultSettingsDialog(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Information Pill
-            Box(
+            // Screen-Wake 3-Mode Gateway Toggle Card
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(ObsidianSurfaceVariant)
-                    .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
-                    .padding(14.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(
+                        1.dp,
+                        if (securityConfig.isGatewayEnabled) NeonEmerald.copy(alpha = 0.5f) else ObsidianBorder,
+                        RoundedCornerShape(14.dp)
+                    ),
+                colors = CardDefaults.cardColors(containerColor = ObsidianSurface)
             ) {
-                Text(
-                    text = "You can activate 1, 2, or all 3 unlock methods. If you ever forget one method, you can switch to another directly on the lock screen.",
-                    fontSize = 12.sp,
-                    color = TextSecondary,
-                    lineHeight = 17.sp
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Screen-Wake 3-Mode Gateway",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Locks into silent 3-mode gateway whenever screen turns off. Requires Overlay permission for instant wake trigger.",
+                            fontSize = 11.sp,
+                            color = TextSecondary,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Switch(
+                        checked = securityConfig.isGatewayEnabled,
+                        onCheckedChange = onToggleGatewayEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = NeonEmerald,
+                            checkedTrackColor = NeonEmerald.copy(alpha = 0.3f),
+                            uncheckedThumbColor = TextSecondary,
+                            uncheckedTrackColor = ObsidianBorder
+                        ),
+                        modifier = Modifier.testTag("switch_gateway_enabled")
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             Text(
-                text = "AUTHENTICATION METHODS",
+                text = "3-MODE PASSWORDS (SILENT ROUTER)",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
@@ -199,14 +240,121 @@ fun VaultSettingsDialog(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // Mode Selector Tabs (Mode 1, Mode 2, Mode 3)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ObsidianSurface)
+                    .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                VaultMode.entries.forEach { mode ->
+                    val isSelected = selectedMode == mode
+                    val hasCode = securityConfig.profileFor(mode).hasAnyCredential
+                    val tabColor = when (mode) {
+                        VaultMode.MODE_1_FULL -> NeonEmerald
+                        VaultMode.MODE_2_GUEST -> CyberCyan
+                        VaultMode.MODE_3_PRIVACY -> ElectricAmber
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (isSelected) tabColor.copy(alpha = 0.18f) else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (isSelected) tabColor else Color.Transparent,
+                                RoundedCornerShape(9.dp)
+                            )
+                            .clickable { selectedMode = mode }
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag("settings_mode_tab_${mode.id}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "Mode ${mode.id}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) tabColor else TextPrimary
+                            )
+                            Text(
+                                text = if (hasCode) mode.shortLabel else "Not Set",
+                                fontSize = 10.sp,
+                                color = if (hasCode) tabColor.copy(alpha = 0.85f) else TextTertiary,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Selected Mode Description Banner
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ObsidianSurfaceVariant)
+                    .border(1.dp, selectedModeAccent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .padding(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selectedMode.title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = selectedModeAccent
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = selectedMode.description,
+                            fontSize = 11.sp,
+                            color = TextSecondary,
+                            lineHeight = 15.sp
+                        )
+                    }
+
+                    if (selectedMode != VaultMode.MODE_1_FULL && selectedProfile.hasAnyCredential) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { onSwitchActiveMode(selectedMode) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = selectedModeAccent,
+                                contentColor = ObsidianBlack
+                            ),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .height(32.dp)
+                                .testTag("btn_enter_mode_${selectedMode.id}")
+                        ) {
+                            Text("Enter", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             // Method 1: PIN
             MethodConfigRow(
                 method = AuthMethodType.PIN,
                 icon = Icons.Default.Dialpad,
-                isConfigured = securityConfig.isPinConfigured,
-                canRemove = securityConfig.configuredMethods.size > 1 && securityConfig.isPinConfigured,
-                onConfigure = { configuringMethod = AuthMethodType.PIN },
-                onRemove = { onRemoveCredential(AuthMethodType.PIN) }
+                isConfigured = selectedProfile.pin.isConfigured,
+                canRemove = selectedProfile.pin.isConfigured &&
+                    (selectedMode != VaultMode.MODE_1_FULL || selectedProfile.configuredMethods.size > 1),
+                accentColor = selectedModeAccent,
+                onConfigure = { configuringTarget = selectedMode to AuthMethodType.PIN },
+                onRemove = { onRemoveModeCredential(selectedMode, AuthMethodType.PIN) }
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -215,10 +363,12 @@ fun VaultSettingsDialog(
             MethodConfigRow(
                 method = AuthMethodType.PATTERN,
                 icon = Icons.Default.Gesture,
-                isConfigured = securityConfig.isPatternConfigured,
-                canRemove = securityConfig.configuredMethods.size > 1 && securityConfig.isPatternConfigured,
-                onConfigure = { configuringMethod = AuthMethodType.PATTERN },
-                onRemove = { onRemoveCredential(AuthMethodType.PATTERN) }
+                isConfigured = selectedProfile.pattern.isConfigured,
+                canRemove = selectedProfile.pattern.isConfigured &&
+                    (selectedMode != VaultMode.MODE_1_FULL || selectedProfile.configuredMethods.size > 1),
+                accentColor = selectedModeAccent,
+                onConfigure = { configuringTarget = selectedMode to AuthMethodType.PATTERN },
+                onRemove = { onRemoveModeCredential(selectedMode, AuthMethodType.PATTERN) }
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -227,13 +377,114 @@ fun VaultSettingsDialog(
             MethodConfigRow(
                 method = AuthMethodType.PASSWORD,
                 icon = Icons.Default.Password,
-                isConfigured = securityConfig.isPasswordConfigured,
-                canRemove = securityConfig.configuredMethods.size > 1 && securityConfig.isPasswordConfigured,
-                onConfigure = { configuringMethod = AuthMethodType.PASSWORD },
-                onRemove = { onRemoveCredential(AuthMethodType.PASSWORD) }
+                isConfigured = selectedProfile.password.isConfigured,
+                canRemove = selectedProfile.password.isConfigured &&
+                    (selectedMode != VaultMode.MODE_1_FULL || selectedProfile.configuredMethods.size > 1),
+                accentColor = selectedModeAccent,
+                onConfigure = { configuringTarget = selectedMode to AuthMethodType.PASSWORD },
+                onRemove = { onRemoveModeCredential(selectedMode, AuthMethodType.PASSWORD) }
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = "STEALTH HOME LAUNCHER",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                color = NeonEmerald
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(
+                        1.dp,
+                        if (isDefaultLauncher) NeonEmerald.copy(alpha = 0.5f) else ObsidianBorder,
+                        RoundedCornerShape(14.dp)
+                    ),
+                colors = CardDefaults.cardColors(containerColor = ObsidianSurface)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isDefaultLauncher) NeonEmerald.copy(alpha = 0.15f) else ObsidianSurfaceVariant
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isDefaultLauncher) NeonEmerald else ObsidianBorder,
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Home,
+                                contentDescription = null,
+                                tint = if (isDefaultLauncher) NeonEmerald else TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isDefaultLauncher) "Aegis Home Active" else "Use Aegis Home Launcher",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = if (isDefaultLauncher) {
+                                    "Mode 2 & 3 hidden apps are completely removed from Home & App Drawer."
+                                } else {
+                                    "Set as default Home app to genuinely hide app icons in Mode 2 & 3."
+                                },
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (isDefaultLauncher) {
+                                onOpenHomeLauncherSettings()
+                            } else {
+                                onRequestDefaultLauncher()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isDefaultLauncher) ObsidianSurfaceVariant else NeonEmerald,
+                            contentColor = if (isDefaultLauncher) CyberCyan else ObsidianBlack
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("btn_settings_default_launcher")
+                    ) {
+                        Text(
+                            text = if (isDefaultLauncher) "Switch Default Home App" else "Enable Stealth Home Launcher",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             Text(
                 text = "DANGER ZONE",
@@ -277,7 +528,7 @@ fun VaultSettingsDialog(
                     }
 
                     Text(
-                        text = "Erases all current PIN, Pattern, and Password credentials so you can start the setup wizard completely fresh.",
+                        text = "Erases all Mode 1, Mode 2, and Mode 3 credentials so you can run the setup wizard fresh.",
                         fontSize = 12.sp,
                         color = TextSecondary,
                         lineHeight = 16.sp
@@ -302,15 +553,20 @@ fun VaultSettingsDialog(
             Spacer(modifier = Modifier.height(30.dp))
         }
 
-        // Sub-dialog: Configure specific method
-        if (configuringMethod != null) {
+        // Sub-dialog: Configure specific mode & method
+        if (configuringTarget != null) {
+            val (targetMode, targetMethod) = configuringTarget!!
             CredentialConfigureModal(
-                method = configuringMethod!!,
+                mode = targetMode,
+                method = targetMethod,
                 onSave = { credential ->
-                    onSaveCredential(configuringMethod!!, credential)
-                    configuringMethod = null
+                    val err = onSaveModeCredential(targetMode, targetMethod, credential)
+                    if (err == null) {
+                        configuringTarget = null
+                    }
+                    err
                 },
-                onDismiss = { configuringMethod = null }
+                onDismiss = { configuringTarget = null }
             )
         }
 
@@ -331,7 +587,7 @@ fun VaultSettingsDialog(
                 },
                 text = {
                     Text(
-                        text = "Are you sure? This will clear all configured credentials and prompt you to establish new ones.",
+                        text = "Are you sure? This will clear all Mode 1, 2, and 3 credentials and prompt you to establish new ones.",
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
@@ -368,6 +624,7 @@ private fun MethodConfigRow(
     icon: ImageVector,
     isConfigured: Boolean,
     canRemove: Boolean,
+    accentColor: Color,
     onConfigure: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -375,7 +632,7 @@ private fun MethodConfigRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, if (isConfigured) NeonEmerald.copy(alpha = 0.4f) else ObsidianBorder, RoundedCornerShape(14.dp)),
+            .border(1.dp, if (isConfigured) accentColor.copy(alpha = 0.45f) else ObsidianBorder, RoundedCornerShape(14.dp)),
         colors = CardDefaults.cardColors(containerColor = ObsidianSurface)
     ) {
         Row(
@@ -388,14 +645,14 @@ private fun MethodConfigRow(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(if (isConfigured) NeonEmerald.copy(alpha = 0.15f) else ObsidianSurfaceVariant)
-                    .border(1.dp, if (isConfigured) NeonEmerald else ObsidianBorder, CircleShape),
+                    .background(if (isConfigured) accentColor.copy(alpha = 0.15f) else ObsidianSurfaceVariant)
+                    .border(1.dp, if (isConfigured) accentColor else ObsidianBorder, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isConfigured) NeonEmerald else TextSecondary,
+                    tint = if (isConfigured) accentColor else TextSecondary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -415,7 +672,7 @@ private fun MethodConfigRow(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(
-                                if (isConfigured) NeonEmerald.copy(alpha = 0.15f) else ObsidianSurfaceVariant
+                                if (isConfigured) accentColor.copy(alpha = 0.15f) else ObsidianSurfaceVariant
                             )
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
@@ -423,7 +680,7 @@ private fun MethodConfigRow(
                             text = if (isConfigured) "ACTIVE" else "NOT SET",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isConfigured) NeonEmerald else TextTertiary
+                            color = if (isConfigured) accentColor else TextTertiary
                         )
                     }
                 }
@@ -455,7 +712,7 @@ private fun MethodConfigRow(
                 Button(
                     onClick = onConfigure,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isConfigured) ObsidianSurfaceVariant else NeonEmerald,
+                        containerColor = if (isConfigured) ObsidianSurfaceVariant else accentColor,
                         contentColor = if (isConfigured) CyberCyan else ObsidianBlack
                     ),
                     shape = RoundedCornerShape(8.dp),
@@ -474,8 +731,9 @@ private fun MethodConfigRow(
 
 @Composable
 private fun CredentialConfigureModal(
+    mode: VaultMode,
     method: AuthMethodType,
-    onSave: (String) -> Unit,
+    onSave: (String) -> String?,
     onDismiss: () -> Unit
 ) {
     var step by remember { mutableStateOf(1) } // 1: input, 2: confirm
@@ -494,7 +752,7 @@ private fun CredentialConfigureModal(
         title = {
             Column {
                 Text(
-                    text = if (step == 1) "Set ${method.label}" else "Confirm ${method.label}",
+                    text = "${mode.shortLabel}: ${if (step == 1) "Set" else "Confirm"} ${method.label}",
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
@@ -502,9 +760,9 @@ private fun CredentialConfigureModal(
                 Text(
                     text = if (step == 1) {
                         when (method) {
-                            AuthMethodType.PIN -> "Enter 4 to 8 digits for your PIN"
-                            AuthMethodType.PATTERN -> "Draw your 3x3 pattern"
-                            AuthMethodType.PASSWORD -> "Enter at least 6 characters"
+                            AuthMethodType.PIN -> "Enter 4 to 8 unique digits for ${mode.title}"
+                            AuthMethodType.PATTERN -> "Draw a unique 3x3 pattern for ${mode.title}"
+                            AuthMethodType.PASSWORD -> "Enter at least 6 unique characters"
                         }
                     } else "Re-enter to verify",
                     fontSize = 12.sp,
@@ -523,6 +781,7 @@ private fun CredentialConfigureModal(
                         fontSize = 12.sp,
                         color = CrimsonAlert,
                         fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
@@ -564,7 +823,13 @@ private fun CredentialConfigureModal(
                                     }
                                 } else {
                                     if (firstInput == secondInput) {
-                                        onSave(firstInput)
+                                        val collisionErr = onSave(firstInput)
+                                        if (collisionErr != null) {
+                                            errorMessage = collisionErr
+                                            firstInput = ""
+                                            secondInput = ""
+                                            step = 1
+                                        }
                                     } else {
                                         errorMessage = "PINs do not match. Try again."
                                         secondInput = ""
@@ -588,7 +853,12 @@ private fun CredentialConfigureModal(
                                     }
                                 } else {
                                     if (firstInput == pattern) {
-                                        onSave(firstInput)
+                                        val collisionErr = onSave(firstInput)
+                                        if (collisionErr != null) {
+                                            errorMessage = collisionErr
+                                            firstInput = ""
+                                            step = 1
+                                        }
                                     } else {
                                         errorMessage = "Patterns do not match. Try again."
                                     }
@@ -641,7 +911,13 @@ private fun CredentialConfigureModal(
                                     }
                                 } else {
                                     if (firstInput == secondInput) {
-                                        onSave(firstInput)
+                                        val collisionErr = onSave(firstInput)
+                                        if (collisionErr != null) {
+                                            errorMessage = collisionErr
+                                            firstInput = ""
+                                            secondInput = ""
+                                            step = 1
+                                        }
                                     } else {
                                         errorMessage = "Passwords do not match. Try again."
                                     }

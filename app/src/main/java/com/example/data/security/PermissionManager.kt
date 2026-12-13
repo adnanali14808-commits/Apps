@@ -1,8 +1,10 @@
 package com.example.data.security
 
 import android.app.AppOpsManager
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Process
@@ -11,7 +13,8 @@ import android.provider.Settings
 data class ShieldPermissionsState(
     val hasUsageStats: Boolean,
     val hasOverlay: Boolean,
-    val isShieldActive: Boolean
+    val isShieldActive: Boolean,
+    val isDefaultLauncher: Boolean = false
 )
 
 class PermissionManager(private val context: Context) {
@@ -39,13 +42,64 @@ class PermissionManager(private val context: Context) {
         return Settings.canDrawOverlays(context)
     }
 
+    fun isDefaultHomeLauncher(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                if (roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    return true
+                }
+            }
+        }
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.resolveActivity(
+                homeIntent,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }
+        return resolveInfo?.activityInfo?.packageName == context.packageName
+    }
+
+    fun createDefaultLauncherRequestIntent(): Intent {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            if (roleManager != null &&
+                roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+                !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+            ) {
+                return roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+            }
+        }
+        return Intent(Settings.ACTION_HOME_SETTINGS)
+    }
+
+    fun openHomeLauncherSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            val intent = Intent(Settings.ACTION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
     fun getPermissionsState(isServiceRunning: Boolean): ShieldPermissionsState {
         val usage = hasUsageStatsPermission()
         val overlay = hasOverlayPermission()
+        val defaultLauncher = isDefaultHomeLauncher()
         return ShieldPermissionsState(
             hasUsageStats = usage,
             hasOverlay = overlay,
-            isShieldActive = usage && overlay && isServiceRunning
+            isShieldActive = usage && overlay && isServiceRunning,
+            isDefaultLauncher = defaultLauncher
         )
     }
 

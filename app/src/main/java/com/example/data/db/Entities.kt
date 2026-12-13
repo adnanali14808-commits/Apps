@@ -13,7 +13,9 @@ data class HiddenAppEntity(
     val category: String = "General",
     val dateHiddenMs: Long = System.currentTimeMillis(),
     val launchCount: Int = 0,
-    val isConcealedFromLauncher: Boolean = false
+    val isConcealedFromLauncher: Boolean = false,
+    val hideInMode2: Boolean = true,
+    val hideInMode3: Boolean = true
 )
 
 @Entity(tableName = "secret_notes")

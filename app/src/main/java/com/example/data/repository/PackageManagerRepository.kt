@@ -24,19 +24,21 @@ data class InstalledAppItem(
 class PackageManagerRepository(private val context: Context) {
     private val packageManager: PackageManager = context.packageManager
 
-    suspend fun getInstalledLaunchableApps(): List<InstalledAppItem> = withContext(Dispatchers.IO) {
+    suspend fun getInstalledLaunchableApps(includeSelf: Boolean = false): List<InstalledAppItem> = withContext(Dispatchers.IO) {
         val launchIntent = Intent(Intent.ACTION_MAIN, null).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
 
         val resolveInfos = packageManager.queryIntentActivities(launchIntent, 0)
         val selfPackage = context.packageName
+        val seenPackages = HashSet<String>()
 
         val appList = mutableListOf<InstalledAppItem>()
 
         for (resolveInfo in resolveInfos) {
             val packageName = resolveInfo.activityInfo.packageName
-            if (packageName == selfPackage) continue // Skip Aegis Vault itself
+            if (!includeSelf && packageName == selfPackage) continue
+            if (!seenPackages.add(packageName)) continue
 
             val appName = resolveInfo.loadLabel(packageManager).toString()
             val launchActivity = resolveInfo.activityInfo.name

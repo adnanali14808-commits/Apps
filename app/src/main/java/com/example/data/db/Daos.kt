@@ -28,6 +28,12 @@ interface HiddenAppDao {
     @Query("UPDATE hidden_apps SET isConcealedFromLauncher = :isConcealed WHERE packageName = :packageName")
     suspend fun updateConcealedStatus(packageName: String, isConcealed: Boolean)
 
+    @Query("UPDATE hidden_apps SET hideInMode2 = :hide WHERE packageName = :packageName")
+    suspend fun updateHideInMode2(packageName: String, hide: Boolean)
+
+    @Query("UPDATE hidden_apps SET hideInMode3 = :hide WHERE packageName = :packageName")
+    suspend fun updateHideInMode3(packageName: String, hide: Boolean)
+
     @Delete
     suspend fun deleteHiddenApp(app: HiddenAppEntity)
 

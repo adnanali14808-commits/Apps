@@ -54,6 +54,8 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun ConcealmentGuidanceDialog(
     app: HiddenAppEntity,
+    isDefaultLauncher: Boolean = false,
+    onActivateStealthLauncher: () -> Unit = {},
     onOpenSystemSettings: (String) -> Unit,
     onOpenUninstall: (String) -> Unit,
     onToggleConcealment: (Boolean) -> Unit,
@@ -89,7 +91,7 @@ fun ConcealmentGuidanceDialog(
 
                 Column {
                     Text(
-                        text = "Conceal from Phone Launcher",
+                        text = "Conceal from Home Screen",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
@@ -108,11 +110,34 @@ fun ConcealmentGuidanceDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = "Aegis Vault operates independently without replacing your phone's default launcher. Follow this dual-space workflow to remove '${app.appName}' from your public home screen and app drawer:",
+                    text = if (isDefaultLauncher) {
+                        "Aegis Home is active as your default launcher. '${app.appName}' is automatically hidden from your Home Screen and App Drawer."
+                    } else {
+                        "Set Aegis Home as your default launcher to hide '${app.appName}' from your Home Screen and App Drawer automatically, or disable its public icon via App Info."
+                    },
                     fontSize = 13.sp,
                     color = TextSecondary,
                     lineHeight = 18.sp
                 )
+
+                if (!isDefaultLauncher) {
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onActivateStealthLauncher()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = NeonEmerald,
+                            contentColor = ObsidianBlack
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("activate_stealth_launcher_dialog_btn")
+                    ) {
+                        Text("Set Aegis Home as Default Launcher", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
 
                 // Step 1
                 Card(
@@ -146,7 +171,7 @@ fun ConcealmentGuidanceDialog(
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Tap 'Disable' or remove home screen shortcut in App Info.",
+                                text = "Tap 'Disable' in App Info if keeping your stock phone launcher.",
                                 fontSize = 11.sp,
                                 color = TextSecondary
                             )
