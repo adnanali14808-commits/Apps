@@ -31,7 +31,6 @@ class BootReceiver : BroadcastReceiver() {
             val permissionManager = PermissionManager(appContext)
             if (config.isSetupComplete && (
                     permissionManager.hasUsageStatsPermission() ||
-                        permissionManager.isAccessibilityServiceEnabled() ||
                         config.isGatewayEnabled
                     )
             ) {

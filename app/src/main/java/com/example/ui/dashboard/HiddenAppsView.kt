@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Visibility
@@ -82,6 +83,7 @@ fun HiddenAppsView(
     onUnhideApp: (HiddenAppEntity) -> Unit,
     onToggleHideInMode2: (HiddenAppEntity, Boolean) -> Unit = { _, _ -> },
     onToggleHideInMode3: (HiddenAppEntity, Boolean) -> Unit = { _, _ -> },
+    onOpenNotificationSettings: (String) -> Unit = {},
     onOpenAppPicker: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -127,6 +129,7 @@ fun HiddenAppsView(
                     iconBitmap = icon,
                     onLaunch = { onLaunchApp(app) },
                     onConcealment = { onOpenConcealmentGuidance(app) },
+                    onMuteNotifications = { onOpenNotificationSettings(app.packageName) },
                     onUnhide = { onUnhideApp(app) },
                     onToggleMode2 = { onToggleHideInMode2(app, !app.hideInMode2) },
                     onToggleMode3 = { onToggleHideInMode3(app, !app.hideInMode3) }
@@ -143,6 +146,7 @@ private fun HiddenAppCard(
     iconBitmap: Bitmap?,
     onLaunch: () -> Unit,
     onConcealment: () -> Unit,
+    onMuteNotifications: () -> Unit,
     onUnhide: () -> Unit,
     onToggleMode2: () -> Unit,
     onToggleMode3: () -> Unit
@@ -230,6 +234,16 @@ private fun HiddenAppCard(
                             onClick = {
                                 menuExpanded = false
                                 onConcealment()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Mute Alerts", color = TextPrimary) },
+                            leadingIcon = {
+                                Icon(Icons.Default.NotificationsOff, contentDescription = null, tint = ElectricAmber)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onMuteNotifications()
                             }
                         )
                         DropdownMenuItem(

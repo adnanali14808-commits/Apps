@@ -156,6 +156,7 @@ fun AegisVaultApp(
                     onDismissConcealmentGuidance = viewModel::onDismissConcealmentGuidance,
                     onOpenSystemSettings = viewModel::onOpenSystemAppDetails,
                     onOpenSystemUninstall = viewModel::onOpenSystemUninstall,
+                    onOpenNotificationSettings = viewModel::onOpenAppNotificationSettings,
                     getAppIcon = viewModel::getAppIcon,
                     // Note actions
                     onOpenNoteEditor = viewModel::onOpenNoteEditor,
@@ -166,15 +167,10 @@ fun AegisVaultApp(
                     onSelectMedia = viewModel::onSelectMedia,
                     onAddMedia = viewModel::onAddMedia,
                     onDeleteMedia = viewModel::onDeleteMedia,
-                    // Alerts actions
-                    onDeleteMissedAlert = viewModel::onDeleteMissedAlert,
-                    onClearAllMissedAlerts = viewModel::onClearAllMissedAlerts,
                     onClearFeedback = viewModel::clearFeedback,
                     // Permission & Launcher actions
                     onRequestUsageStats = viewModel::onRequestUsageStatsPermission,
                     onRequestOverlay = viewModel::onRequestOverlayPermission,
-                    onRequestAccessibility = viewModel::onRequestAccessibilityPermission,
-                    onRequestNotificationListener = viewModel::onRequestNotificationListenerPermission,
                     onRequestIgnoreBattery = viewModel::onRequestIgnoreBatteryOptimization,
                     getDefaultLauncherIntent = viewModel::getDefaultLauncherRequestIntent,
                     onOpenHomeLauncherSettings = viewModel::onOpenHomeLauncherSettings,

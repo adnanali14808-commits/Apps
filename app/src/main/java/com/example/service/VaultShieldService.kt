@@ -22,7 +22,6 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.db.AegisDatabase
 import com.example.data.model.VaultMode
-import com.example.data.security.PermissionManager
 import com.example.data.security.SecurityRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +39,6 @@ class VaultShieldService : Service() {
 
     private val isScreenOnFlow = MutableStateFlow(true)
     private lateinit var securityRepository: SecurityRepository
-    private lateinit var permissionManager: PermissionManager
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -73,7 +71,6 @@ class VaultShieldService : Service() {
     override fun onCreate() {
         super.onCreate()
         securityRepository = SecurityRepository.getInstance(applicationContext)
-        permissionManager = PermissionManager(applicationContext)
         securityRepository.ensureLockedOnNewBoot(applicationContext)
 
         val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -121,22 +118,20 @@ class VaultShieldService : Service() {
             val database = AegisDatabase.getInstance(applicationContext)
 
             while (isActive) {
-                // Pause completely while screen is off to save battery
+                // Pause completely while screen is off to save 100% battery
                 if (!isScreenOnFlow.value) {
                     isScreenOnFlow.first { it }
                 }
 
-                // When 0ms Accessibility Shield is active, skip UsageStats polling completely to save battery
-                if (permissionManager.isAccessibilityServiceEnabled()) {
-                    delay(5000)
+                // Mode 1 (Full Owner): suspend reactively with zero CPU polling until switching to Mode 2/3
+                val currentMode = securityRepository.securityConfig.value.activeMode
+                if (currentMode == VaultMode.MODE_1_FULL) {
+                    securityRepository.securityConfig.first { it.activeMode != VaultMode.MODE_1_FULL }
                     continue
                 }
 
                 try {
-                    val config = securityRepository.securityConfig.value
-                    val activeMode = config.activeMode
-
-                    // Mode 1 is Full Owner Mode: nothing is hidden or blocked
+                    val activeMode = securityRepository.securityConfig.value.activeMode
                     if (activeMode != VaultMode.MODE_1_FULL && usageStatsManager != null) {
                         val hiddenApps = database.hiddenAppDao().getAllHiddenApps().first()
                         val hiddenForCurrentMode = hiddenApps.filter { app ->
@@ -161,7 +156,7 @@ class VaultShieldService : Service() {
                     }
                 } catch (_: Exception) {}
 
-                delay(600)
+                delay(250)
             }
         }
     }

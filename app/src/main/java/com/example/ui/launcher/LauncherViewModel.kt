@@ -59,8 +59,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val config = securityRepository.securityConfig.value
         if (config.isSetupComplete && (
                 config.isGatewayEnabled ||
-                    permissionManager.hasUsageStatsPermission() ||
-                    permissionManager.isAccessibilityServiceEnabled()
+                    permissionManager.hasUsageStatsPermission()
                 )
         ) {
             VaultShieldService.startService(context)

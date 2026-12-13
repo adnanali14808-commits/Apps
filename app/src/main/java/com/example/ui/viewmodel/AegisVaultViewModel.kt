@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.example.LauncherActivity
 import com.example.data.db.AegisDatabase
 import com.example.data.db.HiddenAppEntity
-import com.example.data.db.MissedNotificationEntity
 import com.example.data.db.SecretNoteEntity
 import com.example.data.db.VaultMediaEntity
 import com.example.data.model.AuthMethodType
@@ -29,7 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class VaultTab {
-    APPS, MEDIA, NOTES, ALERTS
+    APPS, MEDIA, NOTES
 }
 
 enum class SetupStep {
@@ -68,7 +67,6 @@ data class AegisUiState(
     val hiddenApps: List<HiddenAppEntity> = emptyList(),
     val secretNotes: List<SecretNoteEntity> = emptyList(),
     val vaultMedia: List<VaultMediaEntity> = emptyList(),
-    val missedNotifications: List<MissedNotificationEntity> = emptyList(),
     val installedApps: List<InstalledAppItem> = emptyList(),
     val isScanningApps: Boolean = false,
     val isAppPickerOpen: Boolean = false,
@@ -122,7 +120,6 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
         val config = securityRepository.securityConfig.value
         if (config.isSetupComplete && (
                 permState.hasUsageStats ||
-                    permState.hasAccessibility ||
                     config.isGatewayEnabled
                 )
         ) {
@@ -138,16 +135,12 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
         permissionManager.requestOverlayPermission()
     }
 
-    fun onRequestAccessibilityPermission() {
-        permissionManager.requestAccessibilityPermission()
-    }
-
-    fun onRequestNotificationListenerPermission() {
-        permissionManager.requestNotificationListenerPermission()
-    }
-
     fun onRequestIgnoreBatteryOptimization() {
         permissionManager.requestIgnoreBatteryOptimization()
+    }
+
+    fun onOpenAppNotificationSettings(packageName: String) {
+        permissionManager.openAppNotificationSettings(packageName)
     }
 
     fun getDefaultLauncherRequestIntent() = permissionManager.createDefaultLauncherRequestIntent()
@@ -210,11 +203,7 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             vaultRepository.hiddenApps.collect { apps ->
                 _uiState.update { it.copy(hiddenApps = apps) }
-                if (apps.isNotEmpty() && (
-                        permissionManager.hasUsageStatsPermission() ||
-                            permissionManager.isAccessibilityServiceEnabled()
-                        )
-                ) {
+                if (apps.isNotEmpty() && permissionManager.hasUsageStatsPermission()) {
                     VaultShieldService.startService(getApplication())
                 }
             }
@@ -227,11 +216,6 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             vaultRepository.vaultMedia.collect { media ->
                 _uiState.update { it.copy(vaultMedia = media) }
-            }
-        }
-        viewModelScope.launch {
-            vaultRepository.missedNotifications.collect { alerts ->
-                _uiState.update { it.copy(missedNotifications = alerts) }
             }
         }
     }
@@ -634,9 +618,7 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
                 launchActivity = app.launchActivity,
                 category = if (app.isSystemApp) "System" else "User App"
             )
-            if (permissionManager.hasUsageStatsPermission() ||
-                permissionManager.isAccessibilityServiceEnabled()
-            ) {
+            if (permissionManager.hasUsageStatsPermission()) {
                 VaultShieldService.startService(getApplication())
             }
             _uiState.update {
@@ -791,22 +773,5 @@ class AegisVaultViewModel(application: Application) : AndroidViewModel(applicati
 
     fun onSelectMedia(media: VaultMediaEntity?) {
         _uiState.update { it.copy(selectedMedia = media) }
-    }
-
-    // --- MISSED ALERTS QUARANTINE ---
-
-    fun onDeleteMissedAlert(id: String) {
-        viewModelScope.launch {
-            vaultRepository.deleteMissedNotification(id)
-        }
-    }
-
-    fun onClearAllMissedAlerts() {
-        viewModelScope.launch {
-            vaultRepository.clearAllMissedNotifications()
-            _uiState.update {
-                it.copy(feedbackMessage = "Cleared all quarantined alerts")
-            }
-        }
     }
 }

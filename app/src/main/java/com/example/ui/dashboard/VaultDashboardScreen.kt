@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
@@ -119,6 +118,7 @@ fun VaultDashboardScreen(
     onDismissConcealmentGuidance: () -> Unit,
     onOpenSystemSettings: (String) -> Unit,
     onOpenSystemUninstall: (String) -> Unit,
+    onOpenNotificationSettings: (String) -> Unit = {},
     getAppIcon: (String) -> Bitmap?,
     // Note actions
     onOpenNoteEditor: (SecretNoteEntity?) -> Unit,
@@ -129,15 +129,10 @@ fun VaultDashboardScreen(
     onSelectMedia: (VaultMediaEntity?) -> Unit,
     onAddMedia: (String, String, String, Long) -> Unit,
     onDeleteMedia: (String) -> Unit,
-    // Alerts actions
-    onDeleteMissedAlert: (String) -> Unit = {},
-    onClearAllMissedAlerts: () -> Unit = {},
     onClearFeedback: () -> Unit,
     // Permissions & Launcher actions
     onRequestUsageStats: () -> Unit = {},
     onRequestOverlay: () -> Unit = {},
-    onRequestAccessibility: () -> Unit = {},
-    onRequestNotificationListener: () -> Unit = {},
     onRequestIgnoreBattery: () -> Unit = {},
     getDefaultLauncherIntent: () -> Intent = { Intent() },
     onOpenHomeLauncherSettings: () -> Unit = {},
@@ -242,7 +237,6 @@ fun VaultDashboardScreen(
                                 VaultTab.APPS -> "${state.hiddenApps.size} Hidden Apps"
                                 VaultTab.MEDIA -> "${state.vaultMedia.size} Private Media"
                                 VaultTab.NOTES -> "${state.secretNotes.size} Encrypted Notes"
-                                VaultTab.ALERTS -> "${state.missedNotifications.size} Quarantined Alerts"
                             },
                             fontSize = 11.sp,
                             color = CyberCyan
@@ -396,7 +390,7 @@ fun VaultDashboardScreen(
                             Icon(Icons.Default.Apps, contentDescription = "Hidden Apps")
                         }
                     },
-                    label = { Text("Apps", fontSize = 11.sp) },
+                    label = { Text("Apps", fontSize = 12.sp) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = ObsidianBlack,
                         selectedTextColor = NeonEmerald,
@@ -427,7 +421,7 @@ fun VaultDashboardScreen(
                             Icon(Icons.Default.PhotoLibrary, contentDescription = "Private Media")
                         }
                     },
-                    label = { Text("Media", fontSize = 11.sp) },
+                    label = { Text("Media", fontSize = 12.sp) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = ObsidianBlack,
                         selectedTextColor = ElectricAmber,
@@ -458,7 +452,7 @@ fun VaultDashboardScreen(
                             Icon(Icons.Default.Description, contentDescription = "Secret Notes")
                         }
                     },
-                    label = { Text("Notes", fontSize = 11.sp) },
+                    label = { Text("Notes", fontSize = 12.sp) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = ObsidianBlack,
                         selectedTextColor = CyberCyan,
@@ -468,72 +462,37 @@ fun VaultDashboardScreen(
                     ),
                     modifier = Modifier.testTag("tab_notes")
                 )
-
-                // Alerts Quarantine Tab
-                NavigationBarItem(
-                    selected = state.currentTab == VaultTab.ALERTS,
-                    onClick = { onSelectTab(VaultTab.ALERTS) },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (state.missedNotifications.isNotEmpty()) {
-                                    Badge(
-                                        containerColor = CrimsonAlert,
-                                        contentColor = TextPrimary
-                                    ) {
-                                        Text("${state.missedNotifications.size}")
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Notifications, contentDescription = "Quarantined Alerts")
-                        }
-                    },
-                    label = { Text("Alerts", fontSize = 11.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = ObsidianBlack,
-                        selectedTextColor = CrimsonAlert,
-                        indicatorColor = CrimsonAlert,
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary
-                    ),
-                    modifier = Modifier.testTag("tab_alerts")
-                )
             }
         },
         floatingActionButton = {
-            if (state.currentTab != VaultTab.ALERTS) {
-                FloatingActionButton(
-                    onClick = {
-                        when (state.currentTab) {
-                            VaultTab.APPS -> onOpenAppPicker()
-                            VaultTab.MEDIA -> {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                                )
-                            }
-                            VaultTab.NOTES -> onOpenNoteEditor(null)
-                            VaultTab.ALERTS -> {}
+            FloatingActionButton(
+                onClick = {
+                    when (state.currentTab) {
+                        VaultTab.APPS -> onOpenAppPicker()
+                        VaultTab.MEDIA -> {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                            )
                         }
-                    },
-                    containerColor = when (state.currentTab) {
-                        VaultTab.APPS -> NeonEmerald
-                        VaultTab.MEDIA -> ElectricAmber
-                        VaultTab.NOTES -> CyberCyan
-                        VaultTab.ALERTS -> CrimsonAlert
-                    },
-                    contentColor = ObsidianBlack,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .size(60.dp)
-                        .testTag("add_app_fab")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Add Item",
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
+                        VaultTab.NOTES -> onOpenNoteEditor(null)
+                    }
+                },
+                containerColor = when (state.currentTab) {
+                    VaultTab.APPS -> NeonEmerald
+                    VaultTab.MEDIA -> ElectricAmber
+                    VaultTab.NOTES -> CyberCyan
+                },
+                contentColor = ObsidianBlack,
+                shape = CircleShape,
+                modifier = Modifier
+                    .size(60.dp)
+                    .testTag("add_app_fab")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Add Item",
+                    modifier = Modifier.size(30.dp)
+                )
             }
         }
     ) { innerPadding ->
@@ -561,11 +520,9 @@ fun VaultDashboardScreen(
                         )
                         ShieldPermissionsBanner(
                             permissionsState = state.shieldPermissions,
-                            onRequestAccessibility = onRequestAccessibility,
-                            onRequestOverlay = onRequestOverlay,
-                            onRequestNotificationListener = onRequestNotificationListener,
-                            onRequestIgnoreBattery = onRequestIgnoreBattery,
                             onRequestUsageStats = onRequestUsageStats,
+                            onRequestOverlay = onRequestOverlay,
+                            onRequestIgnoreBattery = onRequestIgnoreBattery,
                             onRequestPostNotifications = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -583,6 +540,7 @@ fun VaultDashboardScreen(
                             onUnhideApp = onUnhideApp,
                             onToggleHideInMode2 = onToggleHideInMode2,
                             onToggleHideInMode3 = onToggleHideInMode3,
+                            onOpenNotificationSettings = onOpenNotificationSettings,
                             onOpenAppPicker = onOpenAppPicker,
                             modifier = Modifier.weight(1f)
                         )
@@ -603,16 +561,6 @@ fun VaultDashboardScreen(
                         searchQuery = state.searchQuery,
                         onOpenEditor = onOpenNoteEditor,
                         onDeleteNote = onDeleteNote
-                    )
-                }
-                VaultTab.ALERTS -> {
-                    MissedAlertsView(
-                        alerts = state.missedNotifications,
-                        searchQuery = state.searchQuery,
-                        isNotificationGuardEnabled = state.shieldPermissions.hasNotificationListener,
-                        onRequestNotificationListener = onRequestNotificationListener,
-                        onDeleteAlert = onDeleteMissedAlert,
-                        onClearAllAlerts = onClearAllMissedAlerts
                     )
                 }
             }
@@ -855,31 +803,27 @@ fun StealthLauncherBanner(
 @Composable
 fun ShieldPermissionsBanner(
     permissionsState: ShieldPermissionsState,
-    onRequestAccessibility: () -> Unit,
-    onRequestOverlay: () -> Unit,
-    onRequestNotificationListener: () -> Unit,
-    onRequestIgnoreBattery: () -> Unit,
     onRequestUsageStats: () -> Unit,
+    onRequestOverlay: () -> Unit,
+    onRequestIgnoreBattery: () -> Unit,
     onRequestPostNotifications: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val allDeepShieldsReady = permissionsState.hasAccessibility &&
+    val allCoreShieldsReady = permissionsState.hasUsageStats &&
         permissionsState.hasOverlay &&
-        permissionsState.hasNotificationListener &&
         permissionsState.isBatteryUnrestricted &&
         permissionsState.hasPostNotifications
 
-    var isExpanded by remember(allDeepShieldsReady) { mutableStateOf(!allDeepShieldsReady) }
+    var isExpanded by remember(allCoreShieldsReady) { mutableStateOf(!allCoreShieldsReady) }
 
     val readyCount = listOf(
-        permissionsState.hasAccessibility || permissionsState.hasUsageStats,
+        permissionsState.hasUsageStats,
         permissionsState.hasOverlay,
-        permissionsState.hasNotificationListener,
         permissionsState.isBatteryUnrestricted,
         permissionsState.hasPostNotifications
     ).count { it }
 
-    if (allDeepShieldsReady) {
+    if (allCoreShieldsReady) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -900,7 +844,7 @@ fun ShieldPermissionsBanner(
                         .background(NeonEmerald)
                 )
                 Text(
-                    text = "DEEP PRIVACY SHIELD ARMED",
+                    text = "SHIELD GUARD ARMED",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = NeonEmerald,
@@ -908,7 +852,7 @@ fun ShieldPermissionsBanner(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = "0ms Lock • Notif Guard • Reboot Auto",
+                    text = "Zero-Drain • Reboot Auto-Start",
                     fontSize = 10.sp,
                     color = TextSecondary
                 )
@@ -943,7 +887,7 @@ fun ShieldPermissionsBanner(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Deep Privacy Shield ($readyCount/5 Ready)",
+                        text = "Shield & Reboot Auto-Start ($readyCount/4 Ready)",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
@@ -959,7 +903,7 @@ fun ShieldPermissionsBanner(
                 AnimatedVisibility(visible = isExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Enable 0ms Accessibility Shield, Notification Guard & Unrestricted Battery for instant lock & reliable reboot auto-start.",
+                            text = "Grant these Play-Protect-safe permissions for instant mode app blocking, wake lock, and reliable reboot auto-start.",
                             fontSize = 11.sp,
                             color = TextSecondary,
                             lineHeight = 15.sp
@@ -970,17 +914,17 @@ fun ShieldPermissionsBanner(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ShieldActionButton(
-                                label = if (permissionsState.hasAccessibility) "✓ 0ms Shield" else "1. 0ms Shield",
-                                granted = permissionsState.hasAccessibility,
-                                onClick = onRequestAccessibility,
-                                testTag = "btn_grant_accessibility",
+                                label = if (permissionsState.hasUsageStats) "✓ Usage On" else "1. Usage Access",
+                                granted = permissionsState.hasUsageStats,
+                                onClick = onRequestUsageStats,
+                                testTag = "btn_grant_usage_stats",
                                 modifier = Modifier.weight(1f)
                             )
                             ShieldActionButton(
-                                label = if (permissionsState.hasNotificationListener) "✓ Notif Guard" else "2. Notif Guard",
-                                granted = permissionsState.hasNotificationListener,
-                                onClick = onRequestNotificationListener,
-                                testTag = "btn_grant_notification_listener",
+                                label = if (permissionsState.hasOverlay) "✓ Overlay On" else "2. Draw Overlay",
+                                granted = permissionsState.hasOverlay,
+                                onClick = onRequestOverlay,
+                                testTag = "btn_grant_overlay",
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -996,38 +940,22 @@ fun ShieldPermissionsBanner(
                                 testTag = "btn_grant_battery_unrestricted",
                                 modifier = Modifier.weight(1f)
                             )
-                            ShieldActionButton(
-                                label = if (permissionsState.hasOverlay) "✓ Overlay On" else "4. Overlay",
-                                granted = permissionsState.hasOverlay,
-                                onClick = onRequestOverlay,
-                                testTag = "btn_grant_overlay",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        if (!permissionsState.hasUsageStats || !permissionsState.hasPostNotifications) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (!permissionsState.hasUsageStats) {
-                                    ShieldActionButton(
-                                        label = "Usage Backup",
-                                        granted = false,
-                                        onClick = onRequestUsageStats,
-                                        testTag = "btn_grant_usage_stats",
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (!permissionsState.hasPostNotifications) {
-                                    ShieldActionButton(
-                                        label = "Allow Alerts",
-                                        granted = false,
-                                        onClick = onRequestPostNotifications,
-                                        testTag = "btn_grant_post_notifications",
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
+                            if (!permissionsState.hasPostNotifications) {
+                                ShieldActionButton(
+                                    label = "4. Allow Alerts",
+                                    granted = false,
+                                    onClick = onRequestPostNotifications,
+                                    testTag = "btn_grant_post_notifications",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                ShieldActionButton(
+                                    label = "✓ Alerts Ready",
+                                    granted = true,
+                                    onClick = {},
+                                    testTag = "btn_grant_post_notifications",
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
